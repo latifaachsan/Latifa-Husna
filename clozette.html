@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clozette - Virtual Digital Closet</title>
+    <!-- Load Tailwind CSS for modern and responsive styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        /* Set base font and background */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f7f7;
+            min-height: 100vh;
+        }
+
+        /* Specific styling for clothing items in the inventory */
+        .closet-item {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            user-select: none;
+            cursor: grab;
+            transition: transform 0.1s ease-out;
+        }
+
+        /* Container for draggable items */
+        .item-container {
+            width: 100%;
+            height: auto;
+            aspect-ratio: 1 / 1;
+            padding: 4px;
+        }
+
+        /* Styling for the styling canvas */
+        #styling-canvas {
+            position: relative;
+            background-color: #fff;
+            border-radius: 1.5rem;
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.05);
+            min-height: 500px;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* Class for the item currently being dragged */
+        .dragging {
+            opacity: 0.7;
+            cursor: grabbing;
+        }
+
+        /* Hide the standard file input */
+        #file-input {
+            display: none;
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+    <!-- Application Header -->
+    <header class="mb-8 flex justify-between items-center">
+        <h1 class="text-3xl font-extrabold text-pink-600 flex items-center">
+            <i data-lucide="tshirt" class="w-8 h-8 mr-2"></i> Clozette Digital
+        </h1>
+        <div class="text-sm font-medium text-gray-500">
+            Virtual Mix and Match Simulation
+        </div>
+    </header>
+
+    <!-- Main Application Structure -->
+    <main class="flex flex-col lg:flex-row gap-8">
+        <!-- Left Panel: Clothing Inventory -->
+        <div class="lg:w-1/3 bg-white p-6 rounded-3xl shadow-lg h-full lg:h-[700px] overflow-y-auto">
+            <h2 class="text-xl font-bold mb-4 text-gray-800 flex items-center border-b pb-2">
+                <i data-lucide="archive" class="w-5 h-5 mr-2"></i> Your Closet Inventory
+            </h2>
+
+            <!-- Upload New Item Button -->
+            <input type="file" id="file-input" accept="image/*">
+            <button id="upload-button" class="w-full bg-blue-500 hover:bg-blue-600 text-white font-semibold py-2 px-4 rounded-xl shadow-md transition duration-200 mb-4 flex items-center justify-center">
+                <i data-lucide="image-plus" class="w-5 h-5 mr-2"></i> Upload New Item
+            </button>
+
+            <!-- Inventory Grid -->
+            <div id="inventory" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 gap-4">
+                <!-- Clothing items will be inserted here by JS -->
+            </div>
+        </div>
+
+        <!-- Right Panel: Styling Canvas -->
+        <div class="lg:w-2/3">
+            <h2 class="text-xl font-bold mb-4 text-gray-800 flex items-center">
+                <i data-lucide="palette" class="w-5 h-5 mr-2"></i> Styling Canvas
+            </h2>
+            <div id="styling-canvas" class="p-4 h-full">
+                <!-- Drop zone placeholder -->
+                <div class="text-center text-gray-400 p-8">
+                    <i data-lucide="wand-2" class="w-12 h-12 mx-auto mb-2"></i>
+                    <p class="font-medium">Drag and Drop Clothes Here</p>
+                    <p class="text-sm">Use the buttons below to Reset or Save.</p>
+                </div>
+            </div>
+
+            <!-- Action Controls -->
+            <div class="flex flex-col sm:flex-row gap-4 mt-6">
+                <button id="reset-button" class="flex-1 bg-red-500 hover:bg-red-600 text-white font-semibold py-3 px-6 rounded-xl shadow-md transition duration-200 flex items-center justify-center">
+                    <i data-lucide="refresh-ccw" class="w-5 h-5 mr-2"></i> Reset Canvas
+                </button>
+                <button id="save-button" class="flex-1 bg-green-500 hover:bg-green-600 text-white font-semibold py-3 px-6 rounded-xl shadow-md transition duration-200 flex items-center justify-center">
+                    <i data-lucide="save" class="w-5 h-5 mr-2"></i> Save Outfit
+                </button>
+            </div>
+            <!-- Notification Message Box -->
+            <div id="message-box" class="mt-4 p-3 bg-blue-100 text-blue-700 rounded-lg hidden font-medium"></div>
+        </div>
+    </main>
+
+    <!-- Modal for New Item Info (Name and Category) -->
+    <div id="item-info-modal" class="fixed inset-0 bg-gray-600 bg-opacity-75 flex items-center justify-center hidden z-50">
+        <div class="bg-white p-6 rounded-xl shadow-2xl w-full max-w-sm">
+            <h3 class="text-lg font-bold mb-4">New Clothing Item Information</h3>
+            <input type="text" id="item-name-input" placeholder="Item Name (e.g., Red Blouse)" class="w-full p-2 border border-gray-300 rounded-lg mb-4">
+            
+            <label for="item-category-select" class="block text-sm font-medium text-gray-700 mb-1">Category:</label>
+            <select id="item-category-select" class="w-full p-2 border border-gray-300 rounded-lg mb-6">
+                <option value="Tops">Tops (Shirts, T-Shirts, Blouses)</option>
+                <option value="Bottoms">Bottoms (Pants, Skirts, Shorts)</option>
+                <option value="Outerwear">Outerwear (Jackets, Cardigans, Coats)</option>
+                <option value="Accessories">Accessories (Scarves, Hats, Jewelry)</option>
+                <option value="Footwear">Footwear (Shoes, Sandals)</option>
+            </select>
+            
+            <div class="flex justify-end space-x-3">
+                <button id="cancel-upload" class="px-4 py-2 bg-gray-300 rounded-lg hover:bg-gray-400">Cancel</button>
+                <button id="confirm-upload" class="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600">Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Initial inventory data (Loaded from LocalStorage)
+        let clothesInventory = [];
+        
+        // Z-Index constants for correct layering (Higher value means on top)
+        const Z_INDEX_MAP = {
+            'Footwear': 1,
+            'Bottoms': 5,
+            'Tops': 10,
+            'Outerwear': 20,
+            'Accessories': 30,
+        };
+
+        const inventoryEl = document.getElementById('inventory');
+        const canvas = document.getElementById('styling-canvas');
+        const resetButton = document.getElementById('reset-button');
+        const saveButton = document.getElementById('save-button');
+        const messageBox = document.getElementById('message-box');
+        
+        const fileInput = document.getElementById('file-input');
+        const uploadButton = document.getElementById('upload-button');
+        
+        // Modal Elements
+        const modal = document.getElementById('item-info-modal');
+        const itemNameInput = document.getElementById('item-name-input');
+        const itemCategorySelect = document.getElementById('item-category-select');
+        const confirmUploadBtn = document.getElementById('confirm-upload');
+        const cancelUploadBtn = document.getElementById('cancel-upload');
+
+
+        let draggedItem = null;
+        let activeItems = [];
+        let maxZIndex = 30; // Initial Z-Index for layering
+        let tempBase64Image = null; // Stores temporary Base64 data when modal is open
+
+        // --- PERSISTENCE FUNCTIONS (LocalStorage) ---
+
+        function saveInventory() {
+            try {
+                localStorage.setItem('clozette_inventory', JSON.stringify(clothesInventory));
+            } catch (error) {
+                console.error("Failed to save to LocalStorage:", error);
+            }
+        }
+
+        function loadInventory() {
+            try {
+                const storedInventory = localStorage.getItem('clozette_inventory');
+                if (storedInventory) {
+                    clothesInventory = JSON.parse(storedInventory);
+                    // Ensure maxZIndex is updated based on existing items
+                    if (clothesInventory.length > 0) {
+                        const highestZ = clothesInventory.reduce((max, item) => Math.max(max, item.zIndex), 0);
+                        maxZIndex = Math.max(30, highestZ + 1);
+                    }
+                }
+            } catch (error) {
+                console.error("Failed to load from LocalStorage:", error);
+                // If loading fails, reset to an empty array
+                clothesInventory = [];
+            }
+        }
+
+        // --- UTILITY FUNCTIONS ---
+
+        // Function to display notification messages
+        function showMessage(text, isSuccess = true) {
+            messageBox.textContent = text;
+            messageBox.classList.remove('hidden', 'bg-red-100', 'text-red-700', 'bg-blue-100', 'text-blue-700');
+            if (isSuccess) {
+                messageBox.classList.add('bg-blue-100', 'text-blue-700');
+            } else {
+                messageBox.classList.add('bg-red-100', 'text-red-700');
+            }
+            // Hide message after 3 seconds
+            setTimeout(() => {
+                messageBox.classList.add('hidden');
+            }, 3000);
+        }
+
+        // Function to create an item element on the canvas
+        function createCanvasItem(item) {
+            // Outer container for absolute positioning on canvas
+            const itemWrapper = document.createElement('div');
+            itemWrapper.id = `item-canvas-${item.id}-${Date.now()}`;
+            itemWrapper.className = 'absolute transform cursor-move shadow-xl transition-shadow hover:shadow-2xl';
+            itemWrapper.style.zIndex = item.zIndex + activeItems.length; // Layering
+            itemWrapper.style.width = '150px'; // Default size on canvas
+            itemWrapper.style.height = 'auto';
+            itemWrapper.style.aspectRatio = '1 / 1';
+            
+            // Clothing image
+            const img = document.createElement('img');
+            img.src = item.src;
+            img.alt = item.name;
+            img.className = 'closet-item w-full h-full object-contain';
+            img.dataset.itemId = item.id;
+            img.dataset.itemCategory = item.category;
+
+            // Add delete button
+            const deleteBtn = document.createElement('button');
+            deleteBtn.innerHTML = '<i data-lucide="x" class="w-4 h-4 text-white"></i>';
+            deleteBtn.className = 'absolute top-0 right-0 bg-red-500 rounded-full p-1 opacity-80 hover:opacity-100 transition duration-150';
+            deleteBtn.onclick = (e) => {
+                e.stopPropagation();
+                removeItemFromCanvas(itemWrapper.id);
+            };
+
+            itemWrapper.appendChild(img);
+            itemWrapper.appendChild(deleteBtn);
+            lucide.createIcons(); // Initialize icons for the delete button
+            
+            return itemWrapper;
+        }
+
+        // Function to remove an item from the canvas
+        function removeItemFromCanvas(itemId) {
+            const itemToRemove = document.getElementById(itemId);
+            if (itemToRemove) {
+                canvas.removeChild(itemToRemove);
+                activeItems = activeItems.filter(id => id !== itemId);
+                showMessage('Item successfully removed from the Canvas.', false);
+            }
+            if (canvas.querySelectorAll('.absolute').length === 0) {
+                 showCanvasPlaceholder(true);
+            }
+        }
+
+        // Function to show or hide the canvas placeholder
+        function showCanvasPlaceholder(show) {
+            const placeholder = canvas.querySelector('div:first-child');
+            if (placeholder) {
+                placeholder.classList.toggle('hidden', !show);
+            }
+        }
+
+
+        // --- INVENTORY INITIALIZATION FUNCTIONS ---
+
+        function initializeInventory() {
+            inventoryEl.innerHTML = ''; // Clear inventory before loading
+            clothesInventory.forEach(item => {
+                const itemContainer = document.createElement('div');
+                itemContainer.className = 'item-container bg-gray-100 rounded-lg shadow-sm hover:shadow-md transition duration-150 relative overflow-hidden group';
+                itemContainer.draggable = true;
+                itemContainer.dataset.itemId = item.id;
+                itemContainer.dataset.itemCategory = item.category;
+
+                const img = document.createElement('img');
+                img.src = item.src;
+                img.alt = item.name;
+                img.className = 'w-full h-full object-contain p-2';
+                
+                const tag = document.createElement('span');
+                tag.textContent = item.name;
+                tag.className = 'absolute bottom-0 left-0 right-0 text-center text-xs font-semibold bg-white bg-opacity-80 p-1 truncate';
+
+                // Delete button for item from Inventory
+                const deleteFromClosetBtn = document.createElement('button');
+                deleteFromClosetBtn.innerHTML = '<i data-lucide="trash-2" class="w-4 h-4 text-white"></i>';
+                deleteFromClosetBtn.className = 'absolute top-1 right-1 bg-red-500 rounded-full p-1 opacity-0 group-hover:opacity-100 transition duration-150 z-10';
+                deleteFromClosetBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    deleteItemFromInventory(item.id, item.name);
+                };
+
+
+                itemContainer.appendChild(img);
+                itemContainer.appendChild(tag);
+                itemContainer.appendChild(deleteFromClosetBtn);
+                inventoryEl.appendChild(itemContainer);
+
+                // Add drag event listener
+                itemContainer.addEventListener('dragstart', handleDragStart);
+            });
+            lucide.createIcons(); 
+        }
+
+        function deleteItemFromInventory(itemId, itemName) {
+            clothesInventory = clothesInventory.filter(item => item.id !== itemId);
+            saveInventory();
+            initializeInventory();
+            showMessage(`Item "${itemName}" removed from the closet.`, false);
+        }
+
+        // --- IMAGE UPLOAD LOGIC ---
+
+        uploadButton.addEventListener('click', () => {
+            fileInput.click(); // Trigger the file upload dialog
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                tempBase64Image = event.target.result;
+                // Reset input fields
+                itemNameInput.value = '';
+                itemCategorySelect.value = 'Tops';
+                // Show modal
+                modal.classList.remove('hidden');
+            };
+            reader.readAsDataURL(file);
+        });
+
+        confirmUploadBtn.addEventListener('click', () => {
+            const name = itemNameInput.value.trim();
+            const category = itemCategorySelect.value;
+
+            if (name.length < 2) {
+                showMessage("Please provide a clear name for this clothing item.", false);
+                return;
+            }
+
+            // Create new clothing item object
+            const newItem = {
+                id: Date.now(),
+                category: category,
+                zIndex: Z_INDEX_MAP[category] || 10,
+                src: tempBase64Image,
+                name: name,
+            };
+
+            // Add to inventory and save
+            clothesInventory.push(newItem);
+            saveInventory();
+            initializeInventory();
+            
+            // Hide modal and reset
+            modal.classList.add('hidden');
+            tempBase64Image = null;
+            fileInput.value = ''; // Reset file input so the same file can be selected again
+            showMessage(`Item "${name}" successfully uploaded and added to the closet!`, true);
+        });
+
+        cancelUploadBtn.addEventListener('click', () => {
+            modal.classList.add('hidden');
+            tempBase64Image = null;
+            fileInput.value = '';
+            showMessage('Upload cancelled.', false);
+        });
+        
+        // --- DRAG AND DROP LOGIC ---
+
+        function handleDragStart(e) {
+            const container = e.target.closest('.item-container');
+            if (!container) return; 
+            
+            e.dataTransfer.setData('text/plain', container.dataset.itemId);
+            e.dataTransfer.effectAllowed = 'copy';
+
+            const itemId = parseInt(container.dataset.itemId);
+            draggedItem = clothesInventory.find(item => item.id === itemId);
+
+            setTimeout(() => container.classList.add('dragging'), 0);
+        }
+
+        function handleDragEnd(e) {
+            e.target.closest('.item-container').classList.remove('dragging');
+            draggedItem = null;
+        }
+
+        function handleDragOver(e) {
+            e.preventDefault(); 
+            e.dataTransfer.dropEffect = 'copy';
+        }
+
+        function handleDrop(e) {
+            e.preventDefault();
+
+            if (draggedItem && e.currentTarget.id === 'styling-canvas') {
+                showCanvasPlaceholder(false); 
+
+                const newItemWrapper = createCanvasItem(draggedItem);
+                canvas.appendChild(newItemWrapper);
+                activeItems.push(newItemWrapper.id);
+
+                const rect = canvas.getBoundingClientRect();
+                let x = e.clientX - rect.left - (newItemWrapper.offsetWidth / 2);
+                let y = e.clientY - rect.top - (newItemWrapper.offsetHeight / 2);
+
+                // Constrain position within canvas boundaries
+                x = Math.max(0, Math.min(x, rect.width - newItemWrapper.offsetWidth));
+                y = Math.max(0, Math.min(y, rect.height - newItemWrapper.offsetHeight));
+
+                newItemWrapper.style.left = `${x}px`;
+                newItemWrapper.style.top = `${y}px`;
+
+                // Make the item draggable on the canvas
+                makeDraggable(newItemWrapper);
+
+                showMessage(`${draggedItem.name} successfully added to the Canvas!`);
+            }
+        }
+
+        function makeDraggable(element) {
+            let pos1 = 0, pos2 = 0, pos3 = 0, pos4 = 0;
+            
+            element.onmousedown = dragMouseDown;
+            element.ontouchstart = dragTouchStart;
+            
+            function dragMouseDown(e) {
+                e = e || window.event;
+                e.preventDefault();
+                element.style.zIndex = maxZIndex++; // Bring item to front
+                
+                pos3 = e.clientX;
+                pos4 = e.clientY;
+                document.onmouseup = closeDragElement;
+                document.onmousemove = elementDrag;
+            }
+
+            function elementDrag(e) {
+                e = e || window.event;
+                e.preventDefault();
+                pos1 = pos3 - e.clientX;
+                pos2 = pos4 - e.clientY;
+                pos3 = e.clientX;
+                pos4 = e.clientY;
+
+                let newTop = element.offsetTop - pos2;
+                let newLeft = element.offsetLeft - pos1;
+
+                const canvasRect = canvas.getBoundingClientRect();
+                const elementRect = element.getBoundingClientRect();
+                
+                // Boundary checks
+                if (newLeft < 0) newLeft = 0;
+                if (newTop < 0) newTop = 0;
+                if (newLeft + elementRect.width > canvasRect.width) newLeft = canvasRect.width - elementRect.width;
+                if (newTop + elementRect.height > canvasRect.height) newTop = canvasRect.height - elementRect.height;
+                
+                element.style.top = newTop + "px";
+                element.style.left = newLeft + "px";
+            }
+
+            function closeDragElement() {
+                document.onmouseup = null;
+                document.onmousemove = null;
+            }
+
+            // Touch Events Implementation (for mobile)
+            function dragTouchStart(e) {
+                e = e.touches[0]; 
+                element.style.zIndex = maxZIndex++; 
+
+                pos3 = e.clientX;
+                pos4 = e.clientY;
+                document.ontouchend = closeDragTouch;
+                document.ontouchmove = elementDragTouch;
+            }
+
+            function elementDragTouch(e) {
+                e = e.touches[0]; 
+                
+                pos1 = pos3 - e.clientX;
+                pos2 = pos4 - e.clientY;
+                pos3 = e.clientX;
+                pos4 = e.clientY;
+                
+                let newTop = element.offsetTop - pos2;
+                let newLeft = element.offsetLeft - pos1;
+
+                const canvasRect = canvas.getBoundingClientRect();
+                const elementRect = element.getBoundingClientRect();
+                
+                // Boundary checks
+                if (newLeft < 0) newLeft = 0;
+                if (newTop < 0) newTop = 0;
+                if (newLeft + elementRect.width > canvasRect.width) newLeft = canvasRect.width - elementRect.width;
+                if (newTop + elementRect.height > canvasRect.height) newTop = canvasRect.height - elementRect.height;
+
+                element.style.top = newTop + "px";
+                element.style.left = newLeft + "px";
+            }
+
+            function closeDragTouch() {
+                document.ontouchend = null;
+                document.ontouchmove = null;
+            }
+        }
+        
+        // --- APPLICATION CONTROLS ---
+
+        // Reset Canvas Button
+        resetButton.addEventListener('click', () => {
+            canvas.querySelectorAll('.absolute').forEach(item => item.remove());
+            activeItems = [];
+            showCanvasPlaceholder(true);
+            showMessage('Styling canvas successfully reset.', true);
+        });
+
+        // Save Outfit Button (database logic is omitted)
+        saveButton.addEventListener('click', () => {
+            if (activeItems.length === 0) {
+                showMessage('No items on the canvas. Please add clothes first!', false);
+                return;
+            }
+            // In a real application, you would save this data to Firestore!
+            showMessage(`Outfit saved! Consists of ${activeItems.length} items.`, true);
+        });
+
+
+        // --- INITIAL SETUP ---
+        window.onload = function() {
+            // 1. Load inventory from LocalStorage
+            loadInventory();
+
+            // 2. Display inventory
+            initializeInventory();
+
+            // 3. Add event listeners to the drop target canvas
+            canvas.addEventListener('dragover', handleDragOver);
+            canvas.addEventListener('drop', handleDrop);
+        };
+    </script>
+</body>
+</html>
